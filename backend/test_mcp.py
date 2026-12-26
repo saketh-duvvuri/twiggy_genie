@@ -9,7 +9,7 @@ BASE = "http://127.0.0.1:8000"
 
 def new_token(diet="veg", allergens=("peanut",), city="Bengaluru"):
     r = httpx.post(f"{BASE}/api/eval/token",
-                   json={"diet": diet, "allergens": list(allergens), "city": city, "budget": 500})
+                   json={"diet": diet, "allergens": list(allergens), "city": city, "budget": 1000})
     r.raise_for_status()
     return r.json()["token"]
 
@@ -43,6 +43,7 @@ async def main():
             print("preview total:", prev["cart"]["total"])
 
             order = await call(s, "place_order", {"confirmation_id": cid})
+            print("place result:", order)
             print("placed:", order["order_id"], order["status"])
             print("reuse:", await call(s, "place_order", {"confirmation_id": cid}))
             print("track:", (await call(s, "track_order", {"order_id": order["order_id"]}))["status"])

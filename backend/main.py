@@ -15,6 +15,7 @@ from auth import bearer, current_user, get_db, hash_password, issue_token, verif
 from commerce import CITY_CENTER, CommerceError
 from mcp_server import mcp, mcp_asgi
 from models import User
+from rules import ALLERGENS, DIET_RANK, restrictions_from_text
 from seed import seed
 
 CITY_LOOKUP = {c.lower(): c for c in CITY_CENTER}
@@ -22,6 +23,11 @@ CITY_LOOKUP.update({"bangalore": "Bengaluru", "bombay": "Mumbai",
                     "new delhi": "Delhi", "madras": "Chennai"})
 DIET_ALIASES = {"non-veg": "nonveg", "non_veg": "nonveg", "non veg": "nonveg",
                 "vegetarian": "veg", "non-vegetarian": "nonveg"}
+ALLERGEN_ALIASES = {"peanuts": ["peanut"], "groundnut": ["peanut"], "groundnuts": ["peanut"],
+                    "eggs": ["egg"], "milk": ["dairy"], "lactose": ["dairy"], "wheat": ["gluten"],
+                    "soya": ["soy"], "tree_nuts": ["tree_nut"], "cashew": ["tree_nut"],
+                    "almond": ["tree_nut"], "nuts": ["peanut", "tree_nut"],
+                    "seafood": ["shellfish"], "prawn": ["shellfish"], "shrimp": ["shellfish"]}
 
 
 @asynccontextmanager
@@ -61,7 +67,17 @@ class Profile(BaseModel):
     @field_validator("allergens")
     @classmethod
     def norm_allergens(cls, v):
-        return sorted({a.strip().lower().replace(" ", "_").replace("-", "_") for a in v if a.strip()})
+        # an allergen we do not recognise is an error, never silently ignored
+        found = set()
+        for a in v:
+            key = a.strip().lower().replace(" ", "_").replace("-", "_")
+            if not key:
+                continue
+            for name in ALLERGEN_ALIASES.get(key, [key]):
+                if name not in ALLERGENS:
+                    raise ValueError(f"unknown allergen: {a}")
+                found.add(name)
+        return sorted(found)
 
     @field_validator("city")
     @classmethod
@@ -91,6 +107,7 @@ class CartAdd(BaseModel):
 class PlaceBody(BaseModel):
     confirmation_id: str
     confirm_high_value: bool = False
+    confirm_over_budget: bool = False
 
 
 class ChatBody(BaseModel):
@@ -197,7 +214,8 @@ def order_preview(user=Depends(current_user), db=Depends(get_db)):
 
 @app.post("/api/orders")
 def order_place(body: PlaceBody, user=Depends(current_user), db=Depends(get_db)):
-    return commerce.place_order(db, user, body.confirmation_id, body.confirm_high_value)
+    return commerce.place_order(db, user, body.confirmation_id, body.confirm_high_value,
+                                body.confirm_over_budget)
 
 
 @app.get("/api/orders/{order_id}")
@@ -218,12 +236,27 @@ def home():
 
 
 @app.post("/api/chat")
-async def chat(body: ChatBody, creds=Depends(bearer), user=Depends(current_user)):
+async def chat(body: ChatBody, creds=Depends(bearer), user=Depends(current_user),
+               db=Depends(get_db)):
+    # allergies or a diet typed in chat are saved by code; they can only make rules stricter
+    found, diet = restrictions_from_text(body.message)
+    added = found - set(user.allergens or [])
+    stricter = bool(diet) and DIET_RANK[diet] > DIET_RANK[user.diet]
+    if added or stricter:
+        user.allergens = sorted(set(user.allergens or []) | found)
+        if stricter:
+            user.diet = diet
+        db.commit()
+
     profile = {"diet": user.diet, "allergens": user.allergens or [],
                "city": user.city, "budget": user.budget}
     state = get_state(user.id, body.conversation_id)
 
     async def events():
+        if added or stricter:
+            note = (f"Saved to your profile: diet {profile['diet']}, "
+                    f"allergens {', '.join(profile['allergens']) or 'none'}.")
+            yield f"data: {json.dumps({'type': 'message', 'text': note})}\n\n"
         async for ev in stream_chat(profile, creds.credentials, state, body.message):
             yield f"data: {json.dumps(ev)}\n\n"
 

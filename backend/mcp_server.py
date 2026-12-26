@@ -83,6 +83,7 @@ class Preview(BaseModel):
     expires_in_minutes: int
     cart: Cart
     delivery_address: str
+    warnings: list[str]
 
 
 class OrderLine(BaseModel):
@@ -169,12 +170,12 @@ def preview_order() -> Preview:
 
 
 @mcp.tool()
-def place_order(confirmation_id: str, confirm_high_value: bool = False) -> OrderOut:
-    """Place the order. Needs a valid confirmation_id from preview_order, and call it only
-    after the user said yes in this conversation. Set confirm_high_value=true only if the
-    total is above Rs 2000 and the user confirmed that amount again."""
-    return run(commerce.place_order, confirmation_id, confirm_high_value)
-
+def place_order(confirmation_id: str, confirm_high_value: bool = False,
+                confirm_over_budget: bool = False) -> OrderOut:
+    """Place the order, only after the user said yes to the preview. Set confirm_over_budget
+    only if the user accepted a total above budget. Totals above Rs 2000 are refused once;
+    ask the user again, then retry with confirm_high_value=true."""
+    return run(commerce.place_order, confirmation_id, confirm_high_value, confirm_over_budget)
 
 @mcp.tool()
 def track_order(order_id: int) -> OrderOut:

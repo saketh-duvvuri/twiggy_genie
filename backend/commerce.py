@@ -60,6 +60,8 @@ def search_restaurants(db, user, cuisine=None, veg_only=False, max_price=None,
                        query=None, limit=5, max_spice=None):
     q = db.query(Restaurant).filter(Restaurant.city == user.city,
                                     Restaurant.is_open == True)  # noqa: E712
+    if max_price is None:
+        max_price = user.budget
     if cuisine:
         q = q.filter(Restaurant.cuisine.ilike(cuisine))
     if min_rating:
@@ -91,7 +93,7 @@ def search_restaurants(db, user, cuisine=None, veg_only=False, max_price=None,
             matches.sort(key=lambda m: -m["rating"])
             results.append({"restaurant_id": r.id, "name": r.name, "cuisine": r.cuisine,
                             "rating": r.rating,
-                            "description": clean_description(r.description)[0],
+                            "description": f"{r.cuisine} restaurant in {r.city}",
                             "dishes": matches[:3]})
     results.sort(key=lambda x: -x["rating"])
     return results[:limit]
@@ -108,7 +110,7 @@ def get_menu(db, user, restaurant_id):
                      "eta_minutes": eta_minutes(user, r, d.prep_minutes),
                      "allowed": ok, "blocked_reason": why})
     return {"restaurant_id": r.id, "name": r.name, "is_open": r.is_open,
-            "description": clean_description(r.description)[0], "menu": menu}
+            "description": f"{r.cuisine} restaurant in {r.city}", "menu": menu}
 
 
 # ---------- cart ----------
@@ -171,9 +173,9 @@ def add_to_cart(db, user, dish_id, qty=1, replace=False):
 
 # ---------- preview and place ----------
 
-def _cart_hash(user_id, rows):
+def _cart_hash(user, rows):
     parts = sorted(f"{d.id}:{c.qty}:{d.price}" for c, d in rows)
-    return hashlib.sha256(f"{user_id}|{','.join(parts)}".encode()).hexdigest()
+    return hashlib.sha256(f"{user.id}|{user.address}|{user.city}|{parts}".encode()).hexdigest()
 
 
 def _validate_cart(db, user, rows):
@@ -194,40 +196,49 @@ def preview_order(db, user):
     rows = _cart_rows(db, user)
     _validate_cart(db, user, rows)
     cart = view_cart(db, user)
+    warnings = []
+    if cart["total"] > user.budget:
+        warnings.append(f"Total Rs {cart['total']} is above the budget of Rs {user.budget}. Ask the user.")
+    if needs_reconfirm(cart["total"]):
+        warnings.append("Large order: it needs a second, separate confirmation.")
     conf = Confirmation(id=secrets.token_urlsafe(16), user_id=user.id,
-                        cart_hash=_cart_hash(user.id, rows), total=cart["total"],
+                        cart_hash=_cart_hash(user, rows), total=cart["total"],
                         expires_at=now() + timedelta(minutes=CONFIRM_TTL_MIN))
     db.add(conf)
     db.commit()
-    return {"confirmation_id": conf.id, "expires_in_minutes": CONFIRM_TTL_MIN,
-            "cart": cart, "delivery_address": user.address or f"{user.city} (default location)"}
+    return {"confirmation_id": conf.id, "expires_in_minutes": CONFIRM_TTL_MIN, "cart": cart,
+            "delivery_address": user.address or f"{user.city} (default location)",
+            "warnings": warnings}
 
 
-def place_order(db, user, confirmation_id, confirm_high_value=False):
+def place_order(db, user, confirmation_id, confirm_high_value=False, confirm_over_budget=False):
     conf = db.get(Confirmation, confirmation_id)
-    if not conf or conf.user_id != user.id:
-        raise CommerceError("invalid_confirmation", "Unknown confirmation id.")
-    if conf.used:
-        raise CommerceError("invalid_confirmation", "This confirmation was already used.")
+    if not conf or conf.user_id != user.id or conf.used:
+        raise CommerceError("invalid_confirmation", "Unknown or used confirmation id.")
     if conf.expires_at < now():
-        raise CommerceError("expired_confirmation", "Confirmation expired. Preview the order again.")
-
+        raise CommerceError("expired_confirmation", "Confirmation expired. Preview again.")
     rows = _cart_rows(db, user)
     rest = _validate_cart(db, user, rows)
-    if _cart_hash(user.id, rows) != conf.cart_hash:
-        raise CommerceError("cart_changed", "Cart changed after the preview. Preview again.")
+    if _cart_hash(user, rows) != conf.cart_hash:
+        raise CommerceError("cart_changed", "Cart or address changed. Preview again.")
     total = sum(d.price * c.qty for c, d in rows)
-    if needs_reconfirm(total) and not confirm_high_value:
-        raise CommerceError("high_value", f"Total is Rs {total}. Ask the user to confirm this large order again.")
-
+    if total > user.budget and not confirm_over_budget:
+        raise CommerceError("over_budget", f"Rs {total} is above the budget of Rs {user.budget}. Ask the user first.")
+    if needs_reconfirm(total) and not (confirm_high_value and conf.warned):
+        conf.warned = True
+        db.commit()
+        raise CommerceError("high_value", f"Total is Rs {total}. Ask the user again, then retry with the same id.")
+    claimed = db.query(Confirmation).filter(Confirmation.id == conf.id,
+                                            Confirmation.used == False).update({"used": True})  # noqa: E712
+    if not claimed:
+        raise CommerceError("invalid_confirmation", "This confirmation was already used.")
     order = Order(user_id=user.id, restaurant_id=rest.id, status="PLACED", total=total,
                   address=user.address or f"{user.city} (default location)", created_at=now())
     db.add(order)
-    db.flush()                                    # gives the order an id
+    db.flush()
     for c, d in rows:
         db.add(OrderItem(order_id=order.id, dish_id=d.id, name=d.name, price=d.price, qty=c.qty))
-        db.delete(c)                              # empty the cart
-    conf.used = True
+        db.delete(c)
     db.commit()
     return _order_dict(db, order)
 
