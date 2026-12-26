@@ -66,7 +66,7 @@ def restrictions_from_text(text):
             hits += re.findall(rf"({_W})(?:[- ]free|\s+nahi)", part)
         for h in hits:
             found.update(_WORDS.get(h) or _WORDS[h[:-1]])
-        m = re.search(r"\b(?:i'?m|i am)\s+(?:a\s+)?(jain|vegetarian|veg|vegan|eggetarian)\b", part)
+        m = re.search(r"\b(?:i'?m|i am)\s+(?:a\s+)?(?:pure\s+)?(jain|vegetarian|veg|vegan|eggetarian)\b", part)
         if m:
             word = m.group(1)
             diet = {"vegetarian": "veg", "vegan": "veg"}.get(word, word)

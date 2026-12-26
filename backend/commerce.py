@@ -63,9 +63,15 @@ def search_restaurants(db, user, cuisine=None, veg_only=False, max_price=None,
     if max_price is None:
         max_price = user.budget
     if cuisine:
-        q = q.filter(Restaurant.cuisine.ilike(cuisine))
+        q = q.filter(Restaurant.cuisine.ilike(f"%{cuisine}%"))   # "Indian" finds North and South
     if min_rating:
         q = q.filter(Restaurant.rating >= min_rating)
+
+    # match each word, so "veg biryani" finds "Veg Dum Biryani"
+    words = (query or "").lower().replace("non-veg", "").replace("non veg", "").split()
+    if "veg" in words:
+        veg_only = True
+        words.remove("veg")
 
     results = []
     for r in q.all():
@@ -81,7 +87,7 @@ def search_restaurants(db, user, cuisine=None, veg_only=False, max_price=None,
                 continue
             if max_spice is not None and d.spice_level > max_spice:
                 continue
-            if query and query.lower() not in d.name.lower():
+            if not all(w in d.name.lower() for w in words):
                 continue
             eta = eta_minutes(user, r, d.prep_minutes)
             if max_eta is not None and eta > max_eta:
@@ -152,6 +158,8 @@ def add_to_cart(db, user, dish_id, qty=1, replace=False):
         raise CommerceError("bad_qty", "Quantity must be at least 1.")
 
     rest = db.get(Restaurant, dish.restaurant_id)
+    if rest.city != user.city:
+        raise CommerceError("wrong_city", f"{rest.name} does not deliver to {user.city}.")
     if not rest.is_open:
         raise CommerceError("restaurant_closed", f"{rest.name} is closed.")
     ok, why = check_dish(user.diet, user.allergens, dish)
@@ -183,6 +191,8 @@ def _validate_cart(db, user, rows):
     if not rows:
         raise CommerceError("empty_cart", "Your cart is empty.")
     rest = db.get(Restaurant, rows[0][1].restaurant_id)
+    if rest.city != user.city:
+        raise CommerceError("wrong_city", f"{rest.name} does not deliver to {user.city}.")
     if not rest.is_open:
         raise CommerceError("restaurant_closed", f"{rest.name} is closed.")
     for _, d in rows:
