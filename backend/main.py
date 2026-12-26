@@ -1,18 +1,21 @@
+import json
 import secrets
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 import commerce
-from auth import current_user, get_db, hash_password, issue_token, verify_password
+from agent import get_state, stream_chat
+from auth import bearer, current_user, get_db, hash_password, issue_token, verify_password
 from commerce import CITY_CENTER, CommerceError
+from mcp_server import mcp, mcp_asgi
 from models import User
 from seed import seed
-from mcp_server import mcp, mcp_asgi
 
 CITY_LOOKUP = {c.lower(): c for c in CITY_CENTER}
 CITY_LOOKUP.update({"bangalore": "Bengaluru", "bombay": "Mumbai",
@@ -23,8 +26,8 @@ DIET_ALIASES = {"non-veg": "nonveg", "non_veg": "nonveg", "non veg": "nonveg",
 
 @asynccontextmanager
 async def lifespan(app):
-    seed()
-    async with mcp.session_manager.run():
+    seed()                                   # creates tables and loads the dataset if the DB is empty
+    async with mcp.session_manager.run():    # the MCP endpoint needs this running
         yield
 
 
@@ -88,6 +91,11 @@ class CartAdd(BaseModel):
 class PlaceBody(BaseModel):
     confirmation_id: str
     confirm_high_value: bool = False
+
+
+class ChatBody(BaseModel):
+    conversation_id: str = Field(max_length=64)
+    message: str = Field(min_length=1, max_length=2000)
 
 
 def apply_profile(user, p):
@@ -162,7 +170,7 @@ def restaurants(cuisine: Optional[str] = None, veg_only: bool = False,
                 q: Optional[str] = None, limit: int = 5,
                 user=Depends(current_user), db=Depends(get_db)):
     return commerce.search_restaurants(db, user, cuisine, veg_only, max_price,
-                                       min_rating, max_eta, min_spice, q, limit)
+                                       min_rating, max_eta, min_spice, q, min(limit, 20))
 
 
 @app.get("/api/restaurants/{restaurant_id}/menu")
@@ -200,12 +208,28 @@ def order_track(order_id: int, user=Depends(current_user), db=Depends(get_db)):
 @app.post("/api/orders/{order_id}/cancel")
 def order_cancel(order_id: int, user=Depends(current_user), db=Depends(get_db)):
     return commerce.cancel_order(db, user, order_id)
-@app.get("/api/restaurants")
-def restaurants(cuisine: Optional[str] = None, veg_only: bool = False,
-                max_price: Optional[int] = None, min_rating: Optional[float] = None,
-                max_eta: Optional[int] = None, min_spice: Optional[int] = None,
-                q: Optional[str] = None, limit: int = 5,
-                user=Depends(current_user), db=Depends(get_db)):
-    return commerce.search_restaurants(db, user, cuisine, veg_only, max_price,
-                                       min_rating, max_eta, min_spice, q, min(limit, 20))
+
+
+# ---------- Genie web app ----------
+
+@app.get("/")
+def home():
+    return FileResponse(Path(__file__).parent / "static" / "index.html")
+
+
+@app.post("/api/chat")
+async def chat(body: ChatBody, creds=Depends(bearer), user=Depends(current_user)):
+    profile = {"diet": user.diet, "allergens": user.allergens or [],
+               "city": user.city, "budget": user.budget}
+    state = get_state(user.id, body.conversation_id)
+
+    async def events():
+        async for ev in stream_chat(profile, creds.credentials, state, body.message):
+            yield f"data: {json.dumps(ev)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# Must stay the LAST line: it catches every path not handled above, including /mcp.
 app.mount("/", mcp_asgi)

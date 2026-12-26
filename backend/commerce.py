@@ -77,6 +77,8 @@ def search_restaurants(db, user, cuisine=None, veg_only=False, max_price=None,
                 continue
             if min_spice is not None and d.spice_level < min_spice:
                 continue
+            if max_spice is not None and d.spice_level > max_spice:
+                continue
             if query and query.lower() not in d.name.lower():
                 continue
             eta = eta_minutes(user, r, d.prep_minutes)
