@@ -57,7 +57,7 @@ def eta_minutes(user, restaurant, prep_minutes):
 
 def search_restaurants(db, user, cuisine=None, veg_only=False, max_price=None,
                        min_rating=None, max_eta=None, min_spice=None,
-                       query=None, limit=5):
+                       query=None, limit=5, max_spice=None):
     q = db.query(Restaurant).filter(Restaurant.city == user.city,
                                     Restaurant.is_open == True)  # noqa: E712
     if cuisine:
@@ -95,7 +95,6 @@ def search_restaurants(db, user, cuisine=None, veg_only=False, max_price=None,
                             "dishes": matches[:3]})
     results.sort(key=lambda x: -x["rating"])
     return results[:limit]
-
 
 def get_menu(db, user, restaurant_id):
     r = db.get(Restaurant, restaurant_id)

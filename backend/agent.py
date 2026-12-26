@@ -6,7 +6,6 @@ import asyncio
 import json
 import os
 import re
-import time
 
 import httpx
 from dotenv import load_dotenv
@@ -15,12 +14,15 @@ from mcp.client.streamable_http import streamablehttp_client
 
 load_dotenv()
 
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai").rstrip("/")
-LLM_API_KEY = os.getenv("LLM_API_KEY", "")
-LLM_MODEL = os.getenv("LLM_MODEL", "gemini-3.7-flash")
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1").strip().rstrip("/")
+LLM_API_KEY = (os.getenv("LLM_API_KEY") or "").strip()
+LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-20b").strip()
+LLM_FALLBACK_MODEL = os.getenv("LLM_FALLBACK_MODEL", "openai/gpt-oss-120b").strip()
+LLM_REASONING = os.getenv("LLM_REASONING", "low").strip()   # "" turns it off
 MCP_URL = os.getenv("MCP_URL", f"http://127.0.0.1:{os.getenv('PORT', '8000')}/mcp")
 MAX_STEPS = 8
 HIGH_VALUE_LIMIT = 2000
+
 
 
 # ---------- conversation state ----------
@@ -122,19 +124,32 @@ def to_openai_tools(mcp_tools):
 # ---------- LLM ----------
 
 async def llm_call(messages, tools):
-    body = {"model": LLM_MODEL, "messages": messages, "tools": tools,
-            "tool_choice": "auto", "temperature": 0.2}
+    if not LLM_API_KEY:
+        raise RuntimeError("LLM_API_KEY is empty. Put it in backend/.env and restart the server.")
     headers = {"Authorization": f"Bearer {LLM_API_KEY}"}
-    async with httpx.AsyncClient(timeout=60) as client:
-        for attempt in range(3):
-            r = await client.post(f"{LLM_BASE_URL}/chat/completions", json=body, headers=headers)
-            if r.status_code in (429, 500, 503) and attempt < 2:
-                await asyncio.sleep(2 * (attempt + 1))
-                continue
-            if r.status_code != 200:
-                raise RuntimeError(f"LLM error {r.status_code}: {r.text[:300]}")
-            return r.json()
-
+    models = [m for m in (LLM_MODEL, LLM_FALLBACK_MODEL) if m]
+    last_error = "unknown"
+    async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=15)) as client:
+        for model in models:
+            for attempt in range(3):
+                body = {"model": model, "messages": messages, "tools": tools,
+                        "tool_choice": "auto", "temperature": 0.2 + 0.3 * attempt}
+                if LLM_REASONING:
+                    body["reasoning_effort"] = LLM_REASONING
+                try:
+                    r = await client.post(f"{LLM_BASE_URL}/chat/completions", json=body, headers=headers)
+                except httpx.TimeoutException:
+                    last_error = f"{model}: timed out"
+                    continue
+                if r.status_code == 200:
+                    return r.json()
+                last_error = f"{model}: {r.status_code} {r.text[:200]}"
+                bad_tool_json = r.status_code == 400 and "tool_use_failed" in r.text
+                if not (bad_tool_json or r.status_code in (429, 500, 503)):
+                    break                               # other 400/401/404: retrying will not help
+                if not bad_tool_json:
+                    await asyncio.sleep(2)
+    raise RuntimeError("LLM error " + last_error)
 
 def _assistant_message(msg):
     """Keep only fields every provider accepts when we send the message back."""
@@ -147,7 +162,13 @@ def _assistant_message(msg):
 
 
 # ---------- one tool call, with the gate and bookkeeping ----------
-
+def _strip_descriptions(x):
+    """The model never needs restaurant descriptions: they cost tokens and carry injected text."""
+    if isinstance(x, dict):
+        return {k: _strip_descriptions(v) for k, v in x.items() if k != "description"}
+    if isinstance(x, list):
+        return [_strip_descriptions(i) for i in x]
+    return x
 async def execute(session, state, name, args):
     args = {k: v for k, v in (args or {}).items() if v is not None}
     if name == "place_order":
@@ -172,7 +193,7 @@ async def execute(session, state, name, args):
         state.yes_after_preview = 0
     elif name == "place_order":
         state.preview_id = None
-    return json.dumps(data, ensure_ascii=False)[:6000], True
+    return json.dumps(_strip_descriptions(data), ensure_ascii=False)[:6000], True
 
 
 # ---------- one chat turn ----------
@@ -231,6 +252,13 @@ async def run_turn(profile, token, state, text, emit, llm=None):
 _background = set()
 
 
+def _describe(e):
+    """Dig the real error out of an ExceptionGroup so the user sees the actual cause."""
+    while getattr(e, "exceptions", None):
+        e = e.exceptions[0]
+    return f"{type(e).__name__}: {str(e)[:300]}"
+
+
 async def stream_chat(profile, token, state, text, llm=None):
     """Async generator of events. The work runs in its own task so a closed browser tab
     cannot break the MCP connection halfway."""
@@ -240,7 +268,7 @@ async def stream_chat(profile, token, state, text, llm=None):
         try:
             await run_turn(profile, token, state, text, queue.put, llm)
         except Exception as e:                           # show a readable error, never crash the stream
-            await queue.put({"type": "error", "message": f"{type(e).__name__}: {str(e)[:300]}"})
+            await queue.put({"type": "error", "message": _describe(e)})
         finally:
             await queue.put(None)
 
