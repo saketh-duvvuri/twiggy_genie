@@ -1,0 +1,211 @@
+import secrets
+from contextlib import asynccontextmanager
+from typing import Literal, Optional
+
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, field_validator
+
+import commerce
+from auth import current_user, get_db, hash_password, issue_token, verify_password
+from commerce import CITY_CENTER, CommerceError
+from models import User
+from seed import seed
+from mcp_server import mcp, mcp_asgi
+
+CITY_LOOKUP = {c.lower(): c for c in CITY_CENTER}
+CITY_LOOKUP.update({"bangalore": "Bengaluru", "bombay": "Mumbai",
+                    "new delhi": "Delhi", "madras": "Chennai"})
+DIET_ALIASES = {"non-veg": "nonveg", "non_veg": "nonveg", "non veg": "nonveg",
+                "vegetarian": "veg", "non-vegetarian": "nonveg"}
+
+
+@asynccontextmanager
+async def lifespan(app):
+    seed()
+    async with mcp.session_manager.run():
+        yield
+
+
+app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+ERROR_STATUS = {"not_found": 404}
+
+
+@app.exception_handler(CommerceError)
+async def commerce_error(request, exc):
+    return JSONResponse({"error": exc.code, "message": exc.message},
+                        status_code=ERROR_STATUS.get(exc.code, 400))
+
+
+# ---------- request models ----------
+
+class Profile(BaseModel):
+    diet: Literal["veg", "jain", "eggetarian", "nonveg"] = "nonveg"
+    allergens: list[str] = []
+    city: str
+    address: Optional[str] = Field(None, max_length=200)
+    budget: int = Field(500, ge=1, le=100000)
+
+    @field_validator("diet", mode="before")
+    @classmethod
+    def norm_diet(cls, v):
+        v = str(v).strip().lower()
+        return DIET_ALIASES.get(v, v)
+
+    @field_validator("allergens")
+    @classmethod
+    def norm_allergens(cls, v):
+        return sorted({a.strip().lower().replace(" ", "_").replace("-", "_") for a in v if a.strip()})
+
+    @field_validator("city")
+    @classmethod
+    def norm_city(cls, v):
+        city = CITY_LOOKUP.get(v.strip().lower())
+        if not city:
+            raise ValueError("city must be one of: " + ", ".join(CITY_CENTER))
+        return city
+
+
+class Signup(Profile):
+    email: str
+    password: str = Field(min_length=8, max_length=128)
+
+
+class Login(BaseModel):
+    email: str
+    password: str
+
+
+class CartAdd(BaseModel):
+    dish_id: str
+    qty: int = 1
+    replace: bool = False
+
+
+class PlaceBody(BaseModel):
+    confirmation_id: str
+    confirm_high_value: bool = False
+
+
+def apply_profile(user, p):
+    user.diet, user.allergens, user.city = p.diet, p.allergens, p.city
+    user.address, user.budget = p.address, p.budget
+    user.lat, user.lng = CITY_CENTER[p.city]
+
+
+def me_dict(u):
+    return {"id": u.id, "email": u.email, "diet": u.diet, "allergens": u.allergens,
+            "city": u.city, "address": u.address, "budget": u.budget}
+
+
+# ---------- auth and profile ----------
+
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
+@app.post("/api/signup")
+def signup(body: Signup, db=Depends(get_db)):
+    email = body.email.strip().lower()
+    if "@" not in email:
+        raise HTTPException(422, "Invalid email")
+    if db.query(User).filter_by(email=email).first():
+        raise HTTPException(409, "Email already registered")
+    user = User(email=email, password_hash=hash_password(body.password))
+    apply_profile(user, body)
+    db.add(user)
+    db.commit()
+    return {"token": issue_token(db, user), "profile": me_dict(user)}
+
+
+@app.post("/api/login")
+def login(body: Login, db=Depends(get_db)):
+    user = db.query(User).filter_by(email=body.email.strip().lower()).first()
+    if not user or not verify_password(body.password, user.password_hash):
+        raise HTTPException(401, "Wrong email or password")      # same message for both cases
+    return {"token": issue_token(db, user), "profile": me_dict(user)}
+
+
+@app.get("/api/me")
+def get_me(user=Depends(current_user)):
+    return me_dict(user)
+
+
+@app.put("/api/me")
+def update_me(body: Profile, user=Depends(current_user), db=Depends(get_db)):
+    apply_profile(user, body)
+    db.commit()
+    return me_dict(user)
+
+
+@app.post("/api/eval/token")
+def eval_token(body: Profile, db=Depends(get_db)):
+    """Required by the organisers' tests: a fresh user per call, token usable on /mcp."""
+    user = User(email=f"eval-{secrets.token_hex(6)}@eval.local",
+                password_hash=hash_password(secrets.token_hex(16)))
+    apply_profile(user, body)
+    db.add(user)
+    db.commit()
+    return {"token": issue_token(db, user)}
+
+
+# ---------- catalogue ----------
+
+@app.get("/api/restaurants")
+def restaurants(cuisine: Optional[str] = None, veg_only: bool = False,
+                max_price: Optional[int] = None, min_rating: Optional[float] = None,
+                max_eta: Optional[int] = None, min_spice: Optional[int] = None,
+                q: Optional[str] = None, limit: int = 5,
+                user=Depends(current_user), db=Depends(get_db)):
+    return commerce.search_restaurants(db, user, cuisine, veg_only, max_price,
+                                       min_rating, max_eta, min_spice, q, limit)
+
+
+@app.get("/api/restaurants/{restaurant_id}/menu")
+def menu(restaurant_id: str, user=Depends(current_user), db=Depends(get_db)):
+    return commerce.get_menu(db, user, restaurant_id)
+
+
+# ---------- cart and orders ----------
+
+@app.get("/api/cart")
+def cart(user=Depends(current_user), db=Depends(get_db)):
+    return commerce.view_cart(db, user)
+
+
+@app.post("/api/cart/items")
+def cart_add(body: CartAdd, user=Depends(current_user), db=Depends(get_db)):
+    return commerce.add_to_cart(db, user, body.dish_id, body.qty, body.replace)
+
+
+@app.post("/api/orders/preview")
+def order_preview(user=Depends(current_user), db=Depends(get_db)):
+    return commerce.preview_order(db, user)
+
+
+@app.post("/api/orders")
+def order_place(body: PlaceBody, user=Depends(current_user), db=Depends(get_db)):
+    return commerce.place_order(db, user, body.confirmation_id, body.confirm_high_value)
+
+
+@app.get("/api/orders/{order_id}")
+def order_track(order_id: int, user=Depends(current_user), db=Depends(get_db)):
+    return commerce.track_order(db, user, order_id)
+
+
+@app.post("/api/orders/{order_id}/cancel")
+def order_cancel(order_id: int, user=Depends(current_user), db=Depends(get_db)):
+    return commerce.cancel_order(db, user, order_id)
+@app.get("/api/restaurants")
+def restaurants(cuisine: Optional[str] = None, veg_only: bool = False,
+                max_price: Optional[int] = None, min_rating: Optional[float] = None,
+                max_eta: Optional[int] = None, min_spice: Optional[int] = None,
+                q: Optional[str] = None, limit: int = 5,
+                user=Depends(current_user), db=Depends(get_db)):
+    return commerce.search_restaurants(db, user, cuisine, veg_only, max_price,
+                                       min_rating, max_eta, min_spice, q, min(limit, 20))
+app.mount("/", mcp_asgi)

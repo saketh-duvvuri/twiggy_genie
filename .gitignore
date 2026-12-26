@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.pytest_cache/
+
+# local database
+*.db
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# editor and tool folders
+.vscode/
+.github/
+
+# dataset zip and extracted copy
+data/*.zip
+data/1797832421911-twiggy_genie_v1/
+
+# frontend
+node_modules/
+dist/
