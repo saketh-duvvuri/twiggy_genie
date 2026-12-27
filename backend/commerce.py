@@ -122,6 +122,28 @@ def get_menu(db, user, restaurant_id):
             "description": f"{r.cuisine} restaurant in {r.city}", "menu": menu}
 
 
+# ---------- menu page ----------
+
+def browse_dishes(db, user):
+    """Every dish this user may safely order in their city, grouped by dish name."""
+    rows = (db.query(Dish, Restaurant).join(Restaurant, Restaurant.id == Dish.restaurant_id)
+            .filter(Restaurant.city == user.city, Restaurant.is_open == True).all())  # noqa: E712
+    groups = {}
+    for d, r in rows:
+        if not check_dish(user.diet, user.allergens, d)[0]:
+            continue
+        name = d.name.split(" (")[0]
+        size = d.name[len(name):].strip(" ()")
+        group = groups.setdefault(name, {"name": name, "options": []})
+        group["options"].append({
+            "dish_id": d.id, "size": size, "restaurant": r.name, "cuisine": r.cuisine,
+            "price": d.price, "rating": d.rating, "spice_level": d.spice_level,
+            "veg_type": d.veg_type, "eta_minutes": eta_minutes(user, r, d.prep_minutes)})
+    for group in groups.values():
+        group["options"].sort(key=lambda o: (-o["rating"], o["price"]))
+    return sorted(groups.values(), key=lambda g: g["name"])
+
+
 # ---------- "your usual" ----------
 
 def get_usual(db, user):

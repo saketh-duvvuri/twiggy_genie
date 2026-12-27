@@ -8,6 +8,7 @@ from typing import Literal, Optional
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 import commerce
@@ -228,6 +229,20 @@ def order_track(order_id: int, user=Depends(current_user), db=Depends(get_db)):
 @app.post("/api/orders/{order_id}/cancel")
 def order_cancel(order_id: int, user=Depends(current_user), db=Depends(get_db)):
     return commerce.cancel_order(db, user, order_id)
+
+
+PHOTOS = Path(__file__).parent / "static" / "photos"
+PHOTOS.mkdir(parents=True, exist_ok=True)
+app.mount("/photos", StaticFiles(directory=PHOTOS), name="photos")
+
+
+@app.get("/api/catalog")
+def catalog(user=Depends(current_user), db=Depends(get_db)):
+    groups = commerce.browse_dishes(db, user)
+    for g in groups:                       # use your own photo if static/photos/<dish>.jpg exists
+        slug = g["name"].lower().replace(" ", "-")
+        g["photo"] = f"/photos/{slug}.jpg" if (PHOTOS / f"{slug}.jpg").is_file() else None
+    return groups
 
 
 @app.get("/api/usual")

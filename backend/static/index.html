@@ -35,18 +35,13 @@ header{position:sticky;top:0;z-index:5;background:rgba(255,255,255,.95);border-b
 #track{background:var(--soft);padding:10px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-weight:600}
 .st{font-size:12px;font-weight:500;padding:2px 10px;border-radius:99px;background:#fff;color:var(--muted)}.st.done{background:var(--brand);color:#fff}
 main{max-width:1150px;margin:0 auto;padding:22px 20px}
-/* menu */
-.hello{display:flex;justify-content:space-between;gap:16px;align-items:end;flex-wrap:wrap}.hello input{max-width:300px}
-.filters{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
-.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 14px}.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px}
-.dish{background:var(--card);border:0;border-radius:20px;overflow:hidden;box-shadow:var(--shadow);text-align:left;padding:0;transition:transform .15s}
-.dish:hover{transform:translateY(-4px)}.dish .body{padding:12px 16px 16px}.dish b{font:700 17px Georgia,serif;display:block}
-.art{display:grid;place-items:center;height:150px;font-size:66px;position:relative;overflow:hidden}
-.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#genie{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px}
+#side{order:2;background:var(--card);border-radius:22px;box-shadow:var(--shadow);padding:18px;align-self:start}
+@media(max-width:850px){#genie{grid-template-columns:1fr}}
 .row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
 /* genie */
-.chatbox{max-width:780px;margin:0 auto;background:var(--card);border-radius:22px;box-shadow:var(--shadow);display:flex;flex-direction:column;height:calc(100vh - 170px);min-height:420px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 14px}
+.chatbox{width:100%;background:var(--card);border-radius:22px;box-shadow:var(--shadow);display:flex;flex-direction:column;height:calc(100vh - 170px);min-height:420px}
 #log{flex:1;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:8px}
 .msg{max-width:85%;padding:9px 14px;border-radius:16px;white-space:pre-wrap;background:var(--bg)}.msg.user{align-self:flex-end;background:var(--brand);color:#fff}.msg.bot{align-self:flex-start}.msg.bad{background:#ffe3e3}
 details{font-size:13px;color:var(--muted)}details.bad{color:var(--bad)}pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);padding:8px;border-radius:8px;font-size:12px;margin:4px 0}
@@ -69,13 +64,13 @@ details{font-size:13px;color:var(--muted)}details.bad{color:var(--bad)}pre{white
   <div class="panel">
     <h1>Twiggy Genie</h1>
     <div class="muted">Good food, ordered your way. Your diet and allergens are always respected.</div>
-    <div class="tabs"><button type="button" id="t-login" class="on">Log in</button><button type="button" id="t-signup">Sign up</button><button type="button" id="t-guest">Guest</button></div>
+    <div class="tabs"><button type="button" id="t-login" class="on">Log in</button><button type="button" id="t-signup">Sign up</button></div>
     <form id="authform">
       <div id="creds"><label for="email">Email</label><input id="email" type="email" autocomplete="email">
         <label for="password">Password</label><input id="password" type="password" placeholder="at least 8 characters"></div>
-      <div id="signupfields" hidden></div>
       <p class="err" id="autherr" role="alert"></p>
       <button class="btn" id="go" style="width:100%">Log in</button>
+      <p style="text-align:center;margin:12px 0 0"><button type="button" id="guest" class="nav">Continue as guest</button></p>
     </form>
   </div>
 </section>
@@ -83,18 +78,12 @@ details{font-size:13px;color:var(--muted)}details.bad{color:var(--bad)}pre{white
 <div id="shell" hidden>
   <header>
     <span class="logo">Twiggy Genie</span>
-    <button class="nav on" id="n-menu">Menu</button><button class="nav" id="n-genie">✨ Ask Genie</button>
     <span class="spacer"></span>
     <button class="nav" id="n-profile">Profile</button><button class="nav" id="n-out">Log out</button>
-    <button class="btn" id="n-cart">Cart</button>
   </header>
   <div id="track" hidden></div>
-  <main id="menu">
-    <div class="hello"><div><h2 id="greet"></h2><div class="muted" id="summary"></div></div><input id="search" placeholder="Search dishes" aria-label="Search dishes"></div>
-    <div class="filters" id="filters"></div>
-    <div id="grid"></div>
-  </main>
-  <main id="genie" hidden>
+  <main id="genie">
+    <aside id="side"><h3>Your cart</h3><div id="cart"></div><div class="muted" id="summary" style="margin-top:14px"></div></aside>
     <div class="chatbox">
       <div id="log" aria-live="polite"></div>
       <div id="chips"></div>
@@ -120,7 +109,7 @@ const rs=n=>"₹"+n;
 function h(tag,props,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props||{})){if(k.startsWith("on"))e[k]=v;else if(k==="class")e.className=v;else if(v!==false&&v!=null)e.setAttribute(k,v)}e.append(...kids.flat().filter(x=>x!=null&&x!==false));return e}
 function art(name,photo){const k=kind(name),a=h("div",{class:"art",style:`background:linear-gradient(135deg,${k[2]},${k[3]})`},k[1]);if(photo)a.append(h("img",{src:photo,alt:name,onerror:e=>e.target.remove()}));return a}
 
-let token=sessionStorage.getItem("token"),me=null,dishes=[],cart={items:[],total:0},usual=null,category="All",convId=newId(),busy=false,tracked=null,voice=false,lastBot="",mode="login";
+let token=sessionStorage.getItem("token"),me=null,cart={items:[],total:0},usual=null,convId=newId(),busy=false,tracked=null,voice=false,lastBot="",mode="login";
 function newId(){return "c"+Math.random().toString(36).slice(2)+Date.now().toString(36)}
 
 async function api(url,method="GET",body){
@@ -147,17 +136,17 @@ function profileForm(p={}){
 
 /* ---------- login ---------- */
 for(const n of ["Biryani","Masala Dosa","Noodles","Salad","Gulab Jamun","Pani Puri","Paneer","Kathi Roll","Lemon Rice","Prawn"].flatMap(x=>[x,x,x]).sort((a,b)=>Math.random()-.5))$("backdrop").append(art(n));
-let signup=profileForm();$("signupfields").append(signup.el);
-function setMode(m){mode=m;["login","signup","guest"].forEach(x=>$("t-"+x).classList.toggle("on",x===m));
-  $("creds").hidden=m==="guest";$("signupfields").hidden=m==="login";$("autherr").textContent="";
-  $("go").textContent=m==="login"?"Log in":m==="signup"?"Create account":"Continue as guest"}
-["login","signup","guest"].forEach(m=>$("t-"+m).onclick=()=>setMode(m));
-$("authform").onsubmit=async e=>{e.preventDefault();$("autherr").textContent="";$("go").disabled=true;
-  const creds={email:$("email").value,password:$("password").value};
-  try{const d=mode==="login"?await api("/api/login","POST",creds):mode==="signup"?await api("/api/signup","POST",{...signup.value(),...creds}):await api("/api/eval/token","POST",signup.value());
-    token=d.token;sessionStorage.setItem("token",token);await enter()}
+function setMode(m){mode=m;["login","signup"].forEach(x=>$("t-"+x).classList.toggle("on",x===m));$("autherr").textContent="";$("go").textContent=m==="login"?"Log in":"Create account"}
+["login","signup"].forEach(m=>$("t-"+m).onclick=()=>setMode(m));
+// preferences are not asked here; they are set in Profile, which opens after a new account
+const START={diet:"veg",allergens:[],city:"Bengaluru",budget:500};
+async function start(url,body,isNew){$("autherr").textContent="";$("go").disabled=true;
+  try{const d=await api(url,"POST",body);token=d.token;sessionStorage.setItem("token",token);await enter();if(isNew)openProfile()}
   catch(x){$("autherr").textContent=x.message}
-  $("go").disabled=false};
+  $("go").disabled=false}
+$("authform").onsubmit=e=>{e.preventDefault();const creds={email:$("email").value,password:$("password").value};
+  if(mode==="login")start("/api/login",creds,false);else start("/api/signup",{...START,...creds},true)};
+$("guest").onclick=()=>start("/api/eval/token",START,true);
 function logout(){sessionStorage.clear();location.reload()}
 $("n-out").onclick=logout;
 
@@ -169,71 +158,30 @@ async function enter(){
   const old=sessionStorage.getItem("order");if(old)track(Number(old));
 }
 async function refresh(){
-  [dishes,cart,usual]=await Promise.all([api("/api/catalog"),api("/api/cart"),api("/api/usual")]);
-  const hr=new Date().getHours();
-  $("greet").textContent=hr<12?"Good morning. What's for breakfast?":hr<16?"Good afternoon. Time for lunch?":hr<19?"Snack time?":"Good evening. What's for dinner?";
+  [cart,usual]=await Promise.all([api("/api/cart"),api("/api/usual")]);
   $("summary").textContent=`${me.city} · ${me.diet} · ${me.allergens.length?"no "+me.allergens.join(", ").replaceAll("_"," "):"no allergies"} · budget ${rs(me.budget)}`;
-  renderMenu();renderCartButton();renderChips();
+  renderCart();renderChips();
 }
-
-/* ---------- menu ---------- */
-function renderMenu(){
-  const cats=["All",...new Set(dishes.map(d=>kind(d.name)[4]))];if(!cats.includes(category))category="All";
-  $("filters").replaceChildren(...cats.map(c=>h("button",{class:"chip"+(c===category?" on":""),onclick:()=>{category=c;renderMenu()}},c)),
-    usual&&usual.found?h("button",{class:"chip",id:"usual",onclick:()=>addDish(usual.dish_id)},`⭐ Your usual: ${usual.name} · ${usual.restaurant_name}`):"");
-  const q=$("search").value.trim().toLowerCase();
-  const list=dishes.filter(d=>(category==="All"||kind(d.name)[4]===category)&&d.name.toLowerCase().includes(q));
-  $("grid").replaceChildren(...list.map(d=>h("button",{class:"dish",onclick:()=>openDish(d)},art(d.name,d.photo),
-    h("div",{class:"body"},h("b",{},d.name),h("div",{class:"muted"},`★ ${Math.max(...d.options.map(o=>o.rating))} · from ${rs(Math.min(...d.options.map(o=>o.price)))}`),
-    h("div",{class:"muted"},`${d.options.length} choices · ${Math.min(...d.options.map(o=>o.eta_minutes))} min onwards`)))));
-  if(!list.length)$("grid").append(h("div",{class:"muted"},"No dishes match your search and profile."));
-}
-$("search").oninput=renderMenu;
 
 /* ---------- modal, cart ---------- */
 function close(){$("modal").replaceChildren()}
 function modal(side,...kids){$("modal").replaceChildren(h("div",{class:"shade"+(side?" side":""),onclick:e=>{if(e.target===e.currentTarget)close()}},h("div",{class:"box",role:"dialog"},h("button",{class:"btn ghost",style:"float:right",onclick:close},"Close"),...kids)))}
-function openDish(d){modal(false,h("h2",{},d.name),h("p",{class:"muted"},"Safe for your diet and allergies. Choose a restaurant."),
-  d.options.slice(0,15).map(o=>h("div",{class:"row"},h("div",{},h("b",{},o.restaurant+(o.size?" · "+o.size:"")),h("div",{class:"muted"},`★ ${o.rating} · ${o.eta_minutes} min · spice ${o.spice_level}/5`)),
-    h("button",{class:"btn add",onclick:()=>addDish(o.dish_id)},"Add "+rs(o.price)))))}
-async function addDish(id,qty=1){
-  try{cart=await api("/api/cart/items","POST",{dish_id:id,qty});renderCartButton();openCart()}
-  catch(x){if(x.code!=="one_restaurant")return modal(false,h("h2",{},"Can't add this"),h("p",{},x.message));
-    modal(false,h("h2",{},"Start a new cart?"),h("p",{},"Your cart has items from another restaurant."),
-      h("div",{class:"acts"},h("button",{class:"btn ghost",onclick:close},"Keep my cart"),h("button",{class:"btn",onclick:async()=>{for(const i of cart.items)await api("/api/cart/items","POST",{dish_id:i.dish_id,qty:0,replace:true});await addDish(id,qty)}},"Start new cart")))}
-}
-function renderCartButton(){const n=cart.items.reduce((s,i)=>s+i.qty,0);$("n-cart").textContent=n?`Cart (${n}) · ${rs(cart.total)}`:"Cart"}
-async function setQty(id,qty){try{cart=await api("/api/cart/items","POST",{dish_id:id,qty,replace:true})}catch(x){return modal(false,h("h2",{},"Cart"),h("p",{},x.message))}renderCartButton();openCart()}
-function openCart(){
-  if(!cart.items.length)return modal(true,h("h2",{},"Your cart"),h("p",{class:"muted"},"Empty. Pick something from the menu."));
-  modal(true,h("h2",{},"Your cart"),h("div",{class:"muted"},`${cart.restaurant.name} · about ${cart.eta_minutes} min`),
-    cart.items.map(i=>h("div",{class:"row"},h("div",{},h("b",{},i.name),h("div",{class:"muted"},rs(i.price))),
+function renderCart(){
+  if(!cart.items.length)return $("cart").replaceChildren(h("p",{class:"muted"},"Empty. Ask Genie for something tasty."));
+  $("cart").replaceChildren(h("div",{class:"muted"},`${cart.restaurant.name} · about ${cart.eta_minutes} min`),
+    ...cart.items.map(i=>h("div",{class:"row"},h("div",{},h("b",{},i.name),h("div",{class:"muted"},rs(i.price))),
       h("div",{class:"qty"},h("button",{"aria-label":"Less",onclick:()=>setQty(i.dish_id,i.qty-1)},"−"),h("span",{},i.qty),h("button",{"aria-label":"More",onclick:()=>setQty(i.dish_id,i.qty+1)},"+")))),
     h("div",{class:"total"},h("span",{},"Total"),h("span",{},rs(cart.total))),
     cart.total>me.budget?h("p",{class:"err"},`Above your budget of ${rs(me.budget)}.`):"",
-    h("div",{class:"acts"},h("button",{class:"btn ghost",onclick:()=>{close();show("genie");send("Show my order preview")}},"Review with Genie"),h("button",{class:"btn",id:"checkout",onclick:checkout},"Checkout")));
+    h("button",{class:"btn",id:"review",style:"width:100%",onclick:()=>send("Show my order preview")},"Review order"));
 }
-$("n-cart").onclick=async()=>{cart=await api("/api/cart");renderCartButton();openCart()};
-async function checkout(){
-  let p;try{p=await api("/api/orders/preview","POST")}catch(x){return modal(false,h("h2",{},"Checkout"),h("p",{},x.message))}
-  const err=h("p",{class:"err"});let high=false;
-  const place=h("button",{class:"btn",id:"place",onclick:async()=>{place.disabled=true;
-    try{const o=await api("/api/orders","POST",{confirmation_id:p.confirmation_id,confirm_over_budget:true,confirm_high_value:high});
-      cart=await api("/api/cart");renderCartButton();close();track(o.order_id);usual=await api("/api/usual");renderMenu();renderChips()}
-    catch(x){err.textContent=x.message;if(x.code==="high_value"){high=true;place.textContent=`Yes, I confirm ${rs(p.cart.total)}`}place.disabled=false}}},`Place order · ${rs(p.cart.total)}`);
-  modal(false,h("h2",{},"Confirm your order"),p.cart.items.map(i=>h("div",{class:"row"},h("span",{},`${i.qty} × ${i.name}`),h("span",{},rs(i.line_total)))),
-    h("div",{class:"total"},h("span",{},"Total"),h("span",{},rs(p.cart.total))),h("div",{class:"muted"},`Deliver to ${p.delivery_address} · about ${p.cart.eta_minutes} min`),
-    p.cart.total>me.budget?h("p",{class:"err"},`This is above your budget of ${rs(me.budget)}.`):"",err,h("div",{class:"acts"},place));
-}
+async function setQty(id,qty){try{cart=await api("/api/cart/items","POST",{dish_id:id,qty,replace:true});renderCart()}catch(x){addMsg("bot bad",x.message)}}
 
 /* ---------- profile ---------- */
-$("n-profile").onclick=()=>{const f=profileForm(me),err=h("p",{class:"err"});
-  modal(false,h("h2",{},"Your profile"),f.el,err,h("div",{class:"acts"},h("button",{class:"btn",id:"save",onclick:async()=>{
-    try{me=await api("/api/me","PUT",f.value());convId=newId();$("log").replaceChildren();addMsg("bot","Profile saved. What would you like?");close();await refresh()}catch(x){err.textContent=x.message}}},"Save profile")))};
-
-/* ---------- views ---------- */
-function show(v){["menu","genie"].forEach(x=>{$(x).hidden=x!==v;$("n-"+x).classList.toggle("on",x===v)})}
-$("n-menu").onclick=()=>show("menu");$("n-genie").onclick=()=>show("genie");
+function openProfile(){const f=profileForm(me),err=h("p",{class:"err"});
+  modal(false,h("h2",{},"Your food preferences"),h("p",{class:"muted"},"Genie follows these on every order."),f.el,err,h("div",{class:"acts"},h("button",{class:"btn",id:"save",onclick:async()=>{
+    try{me=await api("/api/me","PUT",f.value());convId=newId();$("log").replaceChildren();addMsg("bot","Profile saved. What would you like?");close();await refresh()}catch(x){err.textContent=x.message}}},"Save and continue")))}
+$("n-profile").onclick=openProfile;
 
 /* ---------- chat ---------- */
 function addMsg(who,text){const d=h("div",{class:"msg "+who},text.replace(/\*\*/g,""));$("log").append(d);$("log").scrollTop=$("log").scrollHeight;return d}
@@ -246,8 +194,8 @@ function onEvent(ev){
   else if(ev.type==="tool_result"){if(lastStep){lastStep.firstChild.textContent=(ev.ok?"✓ ":"✕ ")+ev.name.replaceAll("_"," ");if(!ev.ok)lastStep.className="bad";lastStep.append(h("pre",{},ev.summary))}
     const m=ev.ok&&ev.name==="place_order"&&ev.summary.match(/"order_id": (\d+)/);if(m)track(Number(m[1]))}
   else if(ev.type==="message"){addMsg("bot",ev.text);speak(ev.text)}
-  else if(ev.type==="cart"){cart=ev.cart;renderCartButton()}
-  else if(ev.type==="error")addMsg("bot bad",/429|rate limit/i.test(ev.message)?"Genie has reached its free AI limit for now. You can still order from the Menu.":ev.message);
+  else if(ev.type==="cart"){cart=ev.cart;renderCart()}
+  else if(ev.type==="error")addMsg("bot bad",/429|rate limit/i.test(ev.message)?"Genie has reached its free AI limit for now. Please try again later.":ev.message);
   $("log").scrollTop=$("log").scrollHeight;
 }
 async function send(text){text=text.trim();if(!text||busy)return;busy=true;$("send").disabled=true;$("text").value="";addMsg("user",text);
