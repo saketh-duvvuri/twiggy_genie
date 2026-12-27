@@ -57,13 +57,16 @@ def eta_minutes(user, restaurant, prep_minutes):
 
 def search_restaurants(db, user, cuisine=None, veg_only=False, max_price=None,
                        min_rating=None, max_eta=None, min_spice=None,
-                       query=None, limit=5, max_spice=None):
+                       query=None, limit=5, max_spice=None,
+                       restaurant_name=None):
     q = db.query(Restaurant).filter(Restaurant.city == user.city,
                                     Restaurant.is_open == True)  # noqa: E712
     if max_price is None:
         max_price = user.budget
     if cuisine:
         q = q.filter(Restaurant.cuisine.ilike(f"%{cuisine}%"))   # "Indian" finds North and South
+    if restaurant_name:
+        q = q.filter(Restaurant.name.ilike(f"%{restaurant_name}%"))
     if min_rating:
         q = q.filter(Restaurant.rating >= min_rating)
 

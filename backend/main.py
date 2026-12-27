@@ -1,3 +1,4 @@
+import asyncio
 import json
 import secrets
 from contextlib import asynccontextmanager
@@ -13,6 +14,7 @@ import commerce
 from agent import get_state, stream_chat
 from auth import bearer, current_user, get_db, hash_password, issue_token, verify_password
 from commerce import CITY_CENTER, CommerceError
+from db import SessionLocal
 from mcp_server import mcp, mcp_asgi
 from models import User
 from rules import ALLERGENS, DIET_RANK, restrictions_from_text
@@ -226,6 +228,32 @@ def order_track(order_id: int, user=Depends(current_user), db=Depends(get_db)):
 @app.post("/api/orders/{order_id}/cancel")
 def order_cancel(order_id: int, user=Depends(current_user), db=Depends(get_db)):
     return commerce.cancel_order(db, user, order_id)
+
+
+# ---------- live tracking ----------
+
+@app.get("/api/orders/{order_id}/stream")
+def order_stream(order_id: int, user=Depends(current_user), db=Depends(get_db)):
+    commerce.track_order(db, user, order_id)          # 404 if missing or someone else's
+    user_id = user.id
+
+    async def events():
+        last = None
+        for _ in range(150):                          # stop after about 5 minutes
+            session = SessionLocal()
+            try:
+                status = commerce.track_order(session, session.get(User, user_id), order_id)["status"]
+            finally:
+                session.close()
+            if status != last:
+                last = status
+                yield f"data: {json.dumps({'order_id': order_id, 'status': status})}\n\n"
+            if status in ("DELIVERED", "CANCELLED"):
+                break
+            await asyncio.sleep(2)
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 # ---------- Genie web app ----------

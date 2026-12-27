@@ -4,7 +4,7 @@ import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
-BASE = "http://127.0.0.1:8000"
+BASE = "https://twiggygenie-production-b76a7719.up.railway.app"
 
 
 def new_token(diet="veg", allergens=("peanut",), city="Bengaluru"):

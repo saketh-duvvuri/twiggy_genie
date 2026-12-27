@@ -134,13 +134,15 @@ def search_restaurants(cuisine: Optional[str] = None, veg_only: bool = False,
                        max_price: Optional[int] = None, min_rating: Optional[float] = None,
                        max_eta_minutes: Optional[int] = None, min_spice: Optional[int] = None,
                        max_spice: Optional[int] = None, dish_name: Optional[str] = None,
-                       limit: int = 5) -> list[RestaurantHit]:
+                       limit: int = 5,
+                       restaurant_name: Optional[str] = None) -> list[RestaurantHit]:
     """Find open restaurants in the user's city with dishes that fit their diet and allergens.
     Filters: cuisine, veg_only, max_price (rupees per dish), min_rating, max_eta_minutes
-    (prep + travel), min_spice and max_spice (1-5), dish_name (substring).
+    (prep + travel), restaurant_name (substring), min_spice and max_spice (1-5), dish_name (substring).
     Unsafe dishes are never returned."""
     return run(commerce.search_restaurants, cuisine, veg_only, max_price, min_rating,
-               max_eta_minutes, min_spice, dish_name, max(1, min(limit, 20)), max_spice=max_spice)
+               max_eta_minutes, min_spice, dish_name, max(1, min(limit, 20)), max_spice=max_spice,
+               restaurant_name=restaurant_name)
 
 
 @mcp.tool()
