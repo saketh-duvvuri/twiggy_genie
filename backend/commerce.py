@@ -122,6 +122,29 @@ def get_menu(db, user, restaurant_id):
             "description": f"{r.cuisine} restaurant in {r.city}", "menu": menu}
 
 
+# ---------- "your usual" ----------
+
+def get_usual(db, user):
+    """The dish this user ordered most often that is still safe and available for them."""
+    rows = (db.query(OrderItem, Order).join(Order, Order.id == OrderItem.order_id)
+            .filter(Order.user_id == user.id, Order.status != "CANCELLED").all())
+    stats = {}
+    for item, order in rows:
+        count, latest = stats.get(item.dish_id, (0, order.id))
+        stats[item.dish_id] = (count + 1, max(latest, order.id))
+    for dish_id, (count, _) in sorted(stats.items(), key=lambda kv: kv[1], reverse=True):
+        dish = db.get(Dish, dish_id)
+        rest = db.get(Restaurant, dish.restaurant_id) if dish else None
+        if not rest or not rest.is_open or rest.city != user.city:
+            continue
+        if not check_dish(user.diet, user.allergens, dish)[0]:
+            continue                        # the profile may have changed since
+        return {"found": True, "dish_id": dish.id, "name": dish.name, "price": dish.price,
+                "restaurant_name": rest.name, "times_ordered": count}
+    return {"found": False, "dish_id": None, "name": None, "price": None,
+            "restaurant_name": None, "times_ordered": 0}
+
+
 # ---------- cart ----------
 
 def _cart_rows(db, user):

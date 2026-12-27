@@ -230,6 +230,11 @@ def order_cancel(order_id: int, user=Depends(current_user), db=Depends(get_db)):
     return commerce.cancel_order(db, user, order_id)
 
 
+@app.get("/api/usual")
+def usual(user=Depends(current_user), db=Depends(get_db)):
+    return commerce.get_usual(db, user)
+
+
 # ---------- live tracking ----------
 
 @app.get("/api/orders/{order_id}/stream")

@@ -100,6 +100,15 @@ class OrderOut(BaseModel):
     items: list[OrderLine]
 
 
+class Usual(BaseModel):
+    found: bool
+    dish_id: Optional[str]
+    name: Optional[str]
+    price: Optional[int]
+    restaurant_name: Optional[str]
+    times_ordered: int
+
+
 # ---------- server ----------
 
 mcp = FastMCP(
@@ -189,6 +198,13 @@ def track_order(order_id: int) -> OrderOut:
 def cancel_order(order_id: int) -> OrderOut:
     """Cancel an order. Only possible while it is PLACED or ACCEPTED."""
     return run(commerce.cancel_order, order_id)
+
+
+@mcp.tool()
+def get_usual() -> Usual:
+    """The dish this user orders most often, only if it is still safe and available.
+    Use it for requests like "my usual" or "same as last time"."""
+    return run(commerce.get_usual)
 
 
 # ---------- per-user bearer auth in front of the MCP endpoint ----------

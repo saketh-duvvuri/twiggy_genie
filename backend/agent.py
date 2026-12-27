@@ -104,6 +104,7 @@ Rules:
 10. If the request names no dish, cuisine, meal, price, spice or time (for example "something nice"), ask one question before searching.
 11. When the user asks for food and the search finds matches, add the best one to the cart and preview it. Do not only list options.
 12. "dessert" is not a dish name. For desserts, search dish_name "gulab jamun", then "custard", then "kheer".
+13. For "my usual" or "same as last time", call get_usual. If found, add that dish and preview it. If not, say there is no past order to repeat.
 """
 
 
