@@ -187,9 +187,17 @@ $("n-profile").onclick=openProfile;
 
 /* ---------- chat ---------- */
 function addMsg(who,text){const d=h("div",{class:"msg "+who},text.replace(/\*\*/g,""));$("log").append(d);$("log").scrollTop=$("log").scrollHeight;return d}
-function renderChips(){const hr=new Date().getHours(),meal=hr<11?"breakfast":hr<15?"lunch":hr<19?"snack":hr<23?"dinner":"late night bite";
-  const list=[`Suggest a ${meal} under 300`,"Spicy and ready in 45 minutes","Kuch teekha 300 ke andar"];if(usual&&usual.found)list.unshift("Order my usual");
+function renderChips(){const hr=new Date().getHours(),
+  meal=hr<5||hr>=23?"late night":hr<11?"breakfast":hr<15?"lunch":hr<19?"snack":"dinner";
+  const ideas={
+    "breakfast":["South Indian breakfast under 300","Idli sambar please","Kuch halka nashta 250 ke andar"],
+    "lunch":["A filling lunch under 300","Paneer for lunch","Lunch mein kuch teekha 300 ke andar"],
+    "snack":["A street food snack under 200","Something sweet under 200","Kuch chatpata 200 ke andar"],
+    "dinner":["Dinner under 350","Fried rice or noodles for dinner","Dinner mein kuch teekha 300 ke andar"],
+    "late night":["A light bite under 250","Something that arrives in 45 minutes","Raat ko kuch halka 250 ke andar"]};
+  const list=[...ideas[meal]];if(usual&&usual.found)list.unshift("Order my usual");
   $("chips").replaceChildren(h("span",{class:"muted",style:"width:100%"},`🕒 It's ${meal} time`),...list.map(t=>h("button",{type:"button",class:"chip",onclick:()=>send(t)},t)))}
+setInterval(()=>{if(me)renderChips()},60000);
 async function readEvents(res,on){const rd=res.body.getReader(),dec=new TextDecoder();let buf="";for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf("\n\n"))>=0){const c=buf.slice(0,i);buf=buf.slice(i+2);if(c.startsWith("data: "))on(JSON.parse(c.slice(6)))}}}
 let lastStep=null;
 function onEvent(ev){
