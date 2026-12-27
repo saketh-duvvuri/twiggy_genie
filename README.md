@@ -5,6 +5,30 @@ Food ordering by chat, from Twiggy's own web agent or any MCP client, with diet,
 **Live:** https://twiggygenie-production-b76a7719.up.railway.app/
 **MCP endpoint:** https://twiggygenie-production-b76a7719.up.railway.app/mcp (Streamable HTTP, bearer token)
  
+## Test logins
+| Email | Password | Profile |
+|---|---|---|
+| demo.veg@twiggy.test | Twiggy@123 | Vegetarian, no peanut, Chennai, Rs 500 |
+| demo.nonveg@twiggy.test | Twiggy@123 | Non-vegetarian, Hyderabad, Rs 800 |
+ 
+These are shared public test accounts, recreated whenever the app starts.
+ 
+## Feature status
+| Item | Status |
+|---|---|
+| M1 Auth and profile | Done |
+| M2 Commerce API | Done |
+| M3 MCP server | Done, tested with a Python MCP client (`test_mcp.py`) |
+| M4 Genie agent | Done; clarifying questions depend on the prompt |
+| M5 Guardrails | Done, with the limits listed below |
+| M6 Evals | 34 of 40 intents run |
+| G1 Streaming and tool trace | Done, step by step (not word by word) |
+| G2 Preference memory | Done ("Order my usual") |
+| G3 Live tracking | Done (SSE) |
+| Voice and Hinglish | Done, basic |
+ 
+AI usage log: [AI_USAGE.md](AI_USAGE.md). Design: [ARCHITECTURE.md](ARCHITECTURE.md).
+ 
 ## What is built
 - Commerce API (FastAPI): sign up, log in, profile, search, menus, cart, orders, order-status simulator
 - MCP server with `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, plus `get_usual`
@@ -45,7 +69,7 @@ venv\Scripts\activate        # Linux/Mac: source venv/bin/activate
 pip install -r requirements.txt
 uvicorn main:app
 ```
-Put these in `backend/.env` (never committed):
+Copy `backend/.env.example` to `backend/.env` (never committed) and add your key:
 ```
 LLM_API_KEY=your-key
 LLM_BASE_URL=https://api.groq.com/openai/v1

@@ -32,6 +32,29 @@ One FastAPI process serves the page, the REST API and `/mcp`.
 5. On a clear yes, the gate allows `place_order`, and `commerce.py` checks everything again.
 6. The page follows the status on `/api/orders/{id}/stream`.
  
+## Data model
+```mermaid
+erDiagram
+  RESTAURANT ||--o{ DISH : serves
+  USER ||--o{ API_TOKEN : has
+  USER ||--o{ CART_ITEM : holds
+  USER ||--o{ CONFIRMATION : previews
+  USER ||--o{ ORDER : places
+  DISH ||--o{ CART_ITEM : "added as"
+  RESTAURANT ||--o{ ORDER : receives
+  ORDER ||--o{ ORDER_ITEM : contains
+```
+`order_items` keeps the dish name and price at order time. Tokens and passwords are stored only as hashes.
+ 
+## Trade-offs
+| Choice | Gain | Cost |
+|---|---|---|
+| SQLite | No setup | Data is lost on redeploy |
+| One process for page, API and MCP | One simple deploy | Cannot scale the parts separately |
+| Plain HTML and JavaScript | No build step | Harder to grow than a framework |
+| Pattern matching for chat allergies and "yes" | Predictable, enforced in code | Misses unusual wording |
+| Chat memory in server memory | Simple | Lost on restart |
+ 
 ## Key decisions
 **Rules live in the backend, not the prompt.** A model can be wrong or tricked. MCP and REST call the same functions, so outside clients get the same checks. Diet and allergens are checked in search, when adding to the cart, and again at preview and order.
  
