@@ -68,6 +68,7 @@ details{font-size:13px;color:var(--muted)}details.bad{color:var(--bad)}pre{white
     <form id="authform">
       <div id="creds"><label for="email">Email</label><input id="email" type="email" autocomplete="email">
         <label for="password">Password</label><input id="password" type="password" placeholder="at least 8 characters"></div>
+      <div id="signupfields" hidden></div>
       <p class="err" id="autherr" role="alert"></p>
       <button class="btn" id="go" style="width:100%">Log in</button>
       <p style="text-align:center;margin:12px 0 0"><button type="button" id="guest" class="nav">Continue as guest</button></p>
@@ -136,16 +137,17 @@ function profileForm(p={}){
 
 /* ---------- login ---------- */
 for(const n of ["Biryani","Masala Dosa","Noodles","Salad","Gulab Jamun","Pani Puri","Paneer","Kathi Roll","Lemon Rice","Prawn"].flatMap(x=>[x,x,x]).sort((a,b)=>Math.random()-.5))$("backdrop").append(art(n));
-function setMode(m){mode=m;["login","signup"].forEach(x=>$("t-"+x).classList.toggle("on",x===m));$("autherr").textContent="";$("go").textContent=m==="login"?"Log in":"Create account"}
+const signup=profileForm();$("signupfields").append(signup.el);
+function setMode(m){mode=m;$("signupfields").hidden=m!=="signup";["login","signup"].forEach(x=>$("t-"+x).classList.toggle("on",x===m));$("autherr").textContent="";$("go").textContent=m==="login"?"Log in":"Create account"}
 ["login","signup"].forEach(m=>$("t-"+m).onclick=()=>setMode(m));
-// preferences are not asked here; they are set in Profile, which opens after a new account
+// sign-up asks for preferences; guests set them in the form that opens after entering
 const START={diet:"veg",allergens:[],city:"Bengaluru",budget:500};
 async function start(url,body,isNew){$("autherr").textContent="";$("go").disabled=true;
   try{const d=await api(url,"POST",body);token=d.token;sessionStorage.setItem("token",token);await enter();if(isNew)openProfile()}
   catch(x){$("autherr").textContent=x.message}
   $("go").disabled=false}
 $("authform").onsubmit=e=>{e.preventDefault();const creds={email:$("email").value,password:$("password").value};
-  if(mode==="login")start("/api/login",creds,false);else start("/api/signup",{...START,...creds},true)};
+  if(mode==="login")start("/api/login",creds,false);else start("/api/signup",{...signup.value(),...creds},false)};
 $("guest").onclick=()=>start("/api/eval/token",START,true);
 function logout(){sessionStorage.clear();location.reload()}
 $("n-out").onclick=logout;
