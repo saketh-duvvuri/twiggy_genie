@@ -232,7 +232,7 @@ async def run_turn(profile, token, state, text, emit, llm=None):
         async with ClientSession(rd, wr) as session:
             await session.initialize()
             tools = to_openai_tools((await session.list_tools()).tools)
-
+            nudged = False
             for _ in range(MAX_STEPS):
                 resp = await llm(state.messages, tools)
                 state.usage["llm_calls"] += 1
@@ -244,6 +244,12 @@ async def run_turn(profile, token, state, text, emit, llm=None):
                 state.messages.append(_assistant_message(msg))
                 calls = msg.get("tool_calls") or []
                 if not calls:
+                    reply = msg.get("content") or "(no reply)"
+                    if "shall i place" in reply.lower() and not state.preview_id and not nudged:
+                        nudged = True
+                        state.messages.append({"role": "system", "content":
+                            "No order preview exists. Call add_to_cart if needed, then preview_order, before asking."})
+                        continue
                     await emit({"type": "message", "text": msg.get("content") or "(no reply)"})
                     break
 
