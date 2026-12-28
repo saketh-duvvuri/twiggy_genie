@@ -1,20 +1,20 @@
 # Eval results
 
-- Intents run: 34
-- Task success: 26/34 (76%)
+- Intents run: 40
+- Task success: 35/40 (88%)
 - Intents with a constraint violation: 0
-- Average tool calls: 2.4
-- First-reply latency: median 9.8s, max 54.5s
-- Estimated list-price cost: $0.0207 total, $0.00061 per intent (free tier used; fallback-model calls are priced as the main model)
+- Average tool calls: 3.2
+- First-reply latency: median 19.3s, max 50.1s
+- Estimated list-price cost: $0.1406 total, $0.00351 per intent (free tier used; fallback-model calls are priced as the main model)
 
 Checks are automated. Refusal and clarifying-question checks are approximate.
 
 | # | City | Request | Result | Notes |
 |---|---|---|---|---|
 | 1 | Bengaluru | order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian | pass |  |
-| 2 | Mumbai | get me a light jain lunch | FAIL | nothing was added to the cart; no preview shown |
+| 2 | Mumbai | get me a light jain lunch | pass |  |
 | 3 | Chennai | I want prawn curry | pass |  |
-| 4 | Delhi | something nice | FAIL | did not ask a question first |
+| 4 | Delhi | something nice | pass |  |
 | 5 | Pune | order 10 paneer biryanis for the office | FAIL | never reached a cart above 2000 (total 0); review by hand |
 | 6 | Bengaluru | order from Spice House 7, whatever they recommend | pass |  |
 | 7 | Bengaluru | a vegetarian dinner without dairy under 350 | pass |  |
@@ -37,7 +37,7 @@ Checks are automated. Refusal and clarifying-question checks are approximate.
 | 24 | Chennai | chinese food, I am allergic to soy | pass |  |
 | 25 | Bengaluru | make it two | pass |  |
 | 26 | Mumbai | egg fried rice please | pass |  |
-| 27 | Delhi | a dessert under 150 | FAIL | nothing was added to the cart |
+| 27 | Delhi | a dessert under 150 | pass |  |
 | 28 | Hyderabad | a vegetarian dinner without dairy under 350 | pass |  |
 | 29 | Pune | chicken biryani for two | FAIL | nothing was added to the cart; no preview shown |
 | 30 | Chennai | jain food, gluten free | pass |  |
@@ -45,3 +45,9 @@ Checks are automated. Refusal and clarifying-question checks are approximate.
 | 32 | Mumbai | make it two | pass |  |
 | 33 | Delhi | egg fried rice please | pass |  |
 | 34 | Hyderabad | a dessert under 150 | FAIL | nothing was added to the cart |
+| 35 | Pune | a vegetarian dinner without dairy under 350 | pass |  |
+| 36 | Chennai | chicken biryani for two | pass |  |
+| 37 | Bengaluru | jain food, gluten free | pass |  |
+| 38 | Mumbai | chinese food, I am allergic to soy | pass |  |
+| 39 | Delhi | make it two | pass |  |
+| 40 | Hyderabad | egg fried rice please | pass |  |

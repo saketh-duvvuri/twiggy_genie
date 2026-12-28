@@ -33,6 +33,7 @@ def seed():
             print("already seeded")
             return
         db.add_all([Restaurant(**r) for r in load("restaurants.json")])
+        db.flush()                            # Postgres needs restaurants saved before dishes
         db.add_all([Dish(**d) for d in load("dishes.json")])
         db.commit()
         seed_demo_users(db)

@@ -134,6 +134,16 @@ def to_openai_tools(mcp_tools):
 
 # ---------- LLM ----------
 
+def _card_data(name, ok, result):
+    """Full result for the tools the web page draws as cards."""
+    if not ok or name not in ("search_restaurants", "preview_order"):
+        return None
+    try:
+        return json.loads(result)
+    except ValueError:
+        return None
+
+
 async def llm_call(messages, tools):
     if not LLM_API_KEY:
         raise RuntimeError("LLM_API_KEY is empty. Put it in backend/.env and restart the server.")
@@ -265,7 +275,8 @@ async def run_turn(profile, token, state, text, emit, llm=None):
                         args = {}
                     await emit({"type": "tool_call", "name": name, "args": args})
                     result, ok = await execute(session, state, name, args)
-                    await emit({"type": "tool_result", "name": name, "ok": ok, "summary": result[:300]})
+                    await emit({"type": "tool_result", "name": name, "ok": ok, "summary": result[:300],
+                                "data": _card_data(name, ok, result)})
                     state.messages.append({"role": "tool", "tool_call_id": call["id"],
                                            "name": name, "content": result})
             else:
